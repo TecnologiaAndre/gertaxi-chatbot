@@ -1,7 +1,8 @@
 import streamlit as st
 from supabase import create_client, Client
+import re
 
-# Configurações do Supabase
+# Configurações do Supabase usando Secrets (SEGURO)
 SUPABASE_URL = st.secrets["SUPABASE_URL"]
 SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 
@@ -12,40 +13,54 @@ supabase = st.session_state.supabase_client
 
 st.set_page_config(page_title="Pesquisa GERTAXI", page_icon="🚖", layout="centered")
 
-# Estilo visual dos balões de conversa (respeitando o tema claro/escuro)
+# Estilo visual com as cores oficiais da GERTAXI (Amarelo e Grafite)
 st.markdown("""
     <style>
+    /* Força um fundo limpo para o chat */
+    .stApp { background-color: #f8f9fa; }
+    
+    /* Balão do Bot (GERTAXI) - Grafite Elegante */
     .chat-bubble-bot { 
-        padding: 12px; 
-        border-radius: 10px; 
-        margin-bottom: 10px; 
-        border: 1px solid rgba(128, 128, 128, 0.2);
-        max-width: 80%; 
+        background-color: #212529;
+        color: #ffffff !important;
+        padding: 14px; 
+        border-radius: 12px 12px 12px 2px; 
+        margin-bottom: 12px; 
+        box-shadow: 0px 2px 4px rgba(0,0,0,0.08);
+        max-width: 85%; 
+        font-family: sans-serif;
     }
+    .chat-bubble-bot strong { color: #ffcc00 !important; } /* Destaca termos em Amarelo */
+    
+    /* Balão do Usuário - Amarelo GERTAXI */
     .chat-bubble-user { 
-        padding: 12px; 
-        border-radius: 10px; 
-        margin-bottom: 10px; 
-        border: 1px solid rgba(128, 128, 128, 0.2);
+        background-color: #ffcc00;
+        color: #212529 !important;
+        padding: 14px; 
+        border-radius: 12px 12px 2px 12px; 
+        margin-bottom: 12px; 
+        box-shadow: 0px 2px 4px rgba(0,0,0,0.08);
         margin-left: auto; 
-        max-width: 80%; 
-        text-align: right; 
+        max-width: 85%; 
+        text-align: right;
+        font-family: sans-serif;
+        font-weight: 500;
     }
     </style>
 """, unsafe_allow_html=True)
 
 st.title("🚖 Pesquisa de Satisfação - GERTAXI")
-st.write("Sua opinião é muito importante para nós!")
+st.write("Sua opinião nos ajuda a evoluir sempre!")
 st.write("---")
 
 # Definição das perguntas com seus respectivos tipos de entrada
 PERGUNTAS = [
     {"campo": "nome", "tipo": "texto", "texto": "Para começarmos, qual é o seu **Nome**?"},
     {"campo": "email", "tipo": "texto", "texto": "Qual é o seu **E-mail** de contato?"},
-    {"campo": "telefone", "tipo": "texto", "texto": "E o seu **Telefone** com DDD?"},
-    {"campo": "nota_atendimento_empresa", "tipo": "nota", "texto": "Como você avalia o **atendimento geral da empresa**?\n\n*(1 = Muito Ruim, 5 = Excelente)*"},
+    {"campo": "telefone", "tipo": "texto", "texto": "E o seu **Telefone** com DDD? *(Apenas números)*"},
+    {"campo": "nota_atendimento_empresa", "tipo": "nota", "texto": "Como você avalia o **atendimento geral da empresa**?\n\n*(5 = Excelente, 1 = Muito Ruim)*"},
     {"campo": "nota_agente_vendas", "tipo": "nota", "texto": "Como você avalia o **atendimento do agente de vendas**?"},
-    {"campo": "nota_conforto_veiculo", "tipo": "nota", "texto": "Informa a nota para o **conforto do veículo**:"},
+    {"campo": "nota_conforto_veiculo", "tipo": "nota", "texto": "Sua nota para o **conforto do veículo**:"},
     {"campo": "nota_educacao_motorista", "tipo": "nota", "texto": "Sobre a **educação e gentileza do motorista**, qual a sua nota?"},
     {"campo": "nota_higiene_funcionarios", "tipo": "nota", "texto": "Como avalia a **higiene dos funcionários**?"},
     {"campo": "nota_pontualidade", "tipo": "nota", "texto": "Em relação à **pontualidade**, qual nota você atribui?"},
@@ -76,36 +91,56 @@ if st.session_state.passo < len(PERGUNTAS):
     if not st.session_state.historico or st.session_state.historico[-1]["texto"] != pergunta_atual["texto"]:
         st.markdown(f'<div class="chat-bubble-bot">{pergunta_atual["texto"]}</div>', unsafe_allow_html=True)
     
-    # Cria o formulário dinâmico baseado no tipo da pergunta
+    # Formulário de entrada
     with st.form(key=f"form_passo_{st.session_state.passo}", clear_on_submit=True):
         
-        # Altera o tipo de input dependendo da pergunta
         if pergunta_atual["tipo"] == "nota":
-            # Lista suspensa para notas de 1 a 5
             resposta_usuario = st.selectbox("Escolha uma nota:", options=[5, 4, 3, 2, 1], key=f"input_{st.session_state.passo}")
         elif pergunta_atual["tipo"] == "selecao":
-            # Lista suspensa para Sim / Não
             resposta_usuario = st.selectbox("Selecione uma opção:", options=pergunta_atual["opcoes"], key=f"input_{st.session_state.passo}")
         else:
-            # Campo digitável normal para textos/dados
             resposta_usuario = st.text_input("Digite sua resposta aqui...", key=f"input_{st.session_state.passo}")
             
         enviou = st.form_submit_button("Enviar ➔")
         
         if enviou:
-            # Se for campo de texto vazio, impede o envio
-            if pergunta_atual["tipo"] == "texto" and resposta_usuario.strip() == "":
-                st.warning("Por favor, preencha o campo antes de enviar.")
-                st.stop()
-                
-            campo = pergunta_atual["campo"]
-            st.session_state.respostas[campo] = resposta_usuario
+            texto_limpo = resposta_usuario.strip()
+            campo_atual = pergunta_atual["campo"]
             
-            # Atualiza o histórico visual da conversa
+            # --- BLOCO DE VALIDAÇÕES INTELEGENTES ---
+            if pergunta_atual["tipo"] == "texto":
+                if texto_limpo == "":
+                    st.warning("O campo não pode ficar vazio.")
+                    st.stop()
+                
+                # Validação do Nome (Não aceita números)
+                if campo_atual == "nome":
+                    if any(char.isdigit() for char in texto_limpo):
+                        st.error("Por favor, digite um nome válido sem números.")
+                        st.stop()
+                        
+                # Validação do E-mail (Formato regex padrão)
+                elif campo_atual == "email":
+                    padrao_email = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+                    if not re.match(padrao_email, texto_limpo):
+                        st.error("Por favor, insira um formato de e-mail válido (exemplo@dominio.com).")
+                        st.stop()
+                        
+                # Validação do Telefone (Apenas números e tamanho mínimo)
+                elif campo_atual == "telefone":
+                    apenas_numeros = re.sub(r"\D", "", texto_limpo)
+                    if len(apenas_numeros) < 10:
+                        st.error("Por favor, insira um telefone válido com DDD (ex: 85999998888).")
+                        st.stop()
+                    resposta_usuario = apenas_numeros # Salva purificado no banco
+            
+            # Salva o dado validado
+            st.session_state.respostas[campo_atual] = resposta_usuario
+            
+            # Atualiza histórico visual
             st.session_state.historico.append({"autor": "bot", "texto": pergunta_atual["texto"]})
             st.session_state.historico.append({"autor": "user", "texto": str(resposta_usuario)})
             
-            # Avança o fluxo e recarrega a página
             st.session_state.passo += 1
             st.rerun()
 
@@ -118,4 +153,8 @@ else:
         except Exception as e:
             st.error(f"Erro ao salvar os dados: {e}")
             
-    st.markdown('<div class="chat-bubble-bot">Muito obrigado! Suas respostas foram registradas com sucesso. A GERTAXI agradece a sua preferência! 🚖✨</div>', unsafe_allow_html=True)
+    st.markdown('<div class="chat-bubble-bot">Muito obrigado! Suas respostas foram registradas com sucesso. A GERTAXI agradece a sua preferência e confiança! 🚖✨</div>', unsafe_allow_html=True)
+    
+    # Botão comercial para ir ao site oficial
+    st.write("---")
+    st.link_button("Conheça mais serviços no nosso site oficial ➔", "https://www.vadegertaxi.com.br")
