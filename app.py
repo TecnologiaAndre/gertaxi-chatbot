@@ -122,11 +122,11 @@ if st.session_state.passo < len(PERGUNTAS):
         enviou = st.form_submit_button("Enviar ➔")
         
         if enviou:
-            texto_limpo = resposta_usuario.strip()
             campo_atual = pergunta_atual["campo"]
             
-            # --- VALIDAÇÕES ---
+            # --- VALIDAÇÕES CORRIGIDAS ---
             if pergunta_atual["tipo"] == "texto":
+                texto_limpo = str(resposta_usuario).strip()
                 if texto_limpo == "":
                     st.warning("O campo não pode ficar vazio.")
                     st.stop()
@@ -149,8 +149,10 @@ if st.session_state.passo < len(PERGUNTAS):
                         st.stop()
                     resposta_usuario = apenas_numeros
             
+            # Salva o dado coletado no estado da sessão
             st.session_state.respostas[campo_atual] = resposta_usuario
             
+            # Garante que o histórico salve o valor em formato de texto para exibição visual
             st.session_state.historico.append({"autor": "bot", "texto": pergunta_atual["texto"]})
             st.session_state.historico.append({"autor": "user", "texto": str(resposta_usuario)})
             
