@@ -2,8 +2,8 @@ import streamlit as st
 from supabase import create_client, Client
 
 # Configurações do Supabase
-SUPABASE_URL = "https://ljglupchxveimwtzxvsw.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqZ2x1cGNoeHZlaW13dHp4dnN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTEzNDMsImV4cCI6MjA5NzI4NzM0M30.WPIrmJmqbW7JQkCTzE-CK65S29x4KvnEG88D0q2rsM0"
+SUPABASE_URL = st.secrets["SUPABASE_URL"]
+SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 
 # Inicializa o cliente do Supabase
 if "supabase_client" not in st.session_state:
